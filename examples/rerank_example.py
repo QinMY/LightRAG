@@ -34,7 +34,7 @@ from lightrag.llm.openai import openai_complete_if_cache, openai_embed
 from lightrag.utils import EmbeddingFunc, setup_logger
 
 from functools import partial
-from lightrag.rerank import cohere_rerank
+from lightrag.rerank import ali_rerank  # 使用阿里云的rerank函数
 
 # Set up your working directory
 WORKING_DIR = "./test_rerank"
@@ -48,12 +48,12 @@ async def llm_model_func(
     prompt, system_prompt=None, history_messages=[], **kwargs
 ) -> str:
     return await openai_complete_if_cache(
-        os.getenv("LLM_MODEL"),
+        os.getenv("LLM_MODEL", "qwen-plus"),  # 使用阿里云百炼 qwen-plus 模型
         prompt,
         system_prompt=system_prompt,
         history_messages=history_messages,
-        api_key=os.getenv("LLM_BINDING_API_KEY"),
-        base_url=os.getenv("LLM_BINDING_HOST"),
+        api_key=os.getenv("LLM_BINDING_API_KEY") or os.getenv("DASHSCOPE_API_KEY") or os.getenv("BAILIAN_API_KEY"),  # 使用阿里云百炼API密钥
+        base_url=os.getenv("LLM_BINDING_HOST", "https://dashscope.aliyuncs.com/compatible-mode/v1"),  # 阿里云百炼兼容OpenAI的接口地址
         **kwargs,
     )
 
@@ -61,19 +61,20 @@ async def llm_model_func(
 async def embedding_func(texts: list[str]) -> np.ndarray:
     return await openai_embed(
         texts,
-        model=os.getenv("EMBEDDING_MODEL"),
-        api_key=os.getenv("EMBEDDING_BINDING_API_KEY"),
-        base_url=os.getenv("EMBEDDING_BINDING_HOST"),
+        model=os.getenv("EMBEDDING_MODEL", "text-embedding-v2"),  # 使用阿里云百炼 text-embedding-v2 模型
+        api_key=os.getenv("EMBEDDING_BINDING_API_KEY") or os.getenv("DASHSCOPE_API_KEY") or os.getenv("BAILIAN_API_KEY"),  # 使用阿里云百炼API密钥
+        base_url=os.getenv("EMBEDDING_BINDING_HOST", "https://dashscope.aliyuncs.com/compatible-mode/v1"),  # 阿里云百炼兼容OpenAI的接口地址
     )
 
 
+# 阿里云百炼的rerank模型配置 - 使用ali_rerank函数
 rerank_model_func = partial(
-    cohere_rerank,
-    model=os.getenv("RERANK_MODEL", "rerank-v3.5"),
-    api_key=os.getenv("RERANK_BINDING_API_KEY"),
-    base_url=os.getenv("RERANK_BINDING_HOST", "https://api.cohere.com/v2/rerank"),
-    enable_chunking=os.getenv("RERANK_ENABLE_CHUNKING", "false").lower() == "true",
-    max_tokens_per_doc=int(os.getenv("RERANK_MAX_TOKENS_PER_DOC", "4096")),
+    ali_rerank,  # 使用阿里云的rerank函数
+    model=os.getenv("RERANK_MODEL", "gte-rerank-v2"),  # 使用阿里云百炼的rerank模型，这里使用gte-rerank-v2，也可使用qwen3-vl-rerank
+    api_key=os.getenv("RERANK_BINDING_API_KEY") or os.getenv("DASHSCOPE_API_KEY") or os.getenv("BAILIAN_API_KEY"),  # 使用阿里云百炼API密钥
+    base_url=os.getenv("RERANK_BINDING_HOST", "https://dashscope.aliyuncs.com/api/v1/services/rerank/text-rerank/text-rerank"),  # 阿里云百炼rerank接口地址
+    # enable_chunking=os.getenv("RERANK_ENABLE_CHUNKING", "false").lower() == "true",  # 注意：ali_rerank目前不支持chunking
+    # max_tokens_per_doc=int(os.getenv("RERANK_MAX_TOKENS_PER_DOC", "4096")),  # 注意：ali_rerank目前不支持chunking
 )
 
 
@@ -202,7 +203,7 @@ async def test_direct_rerank():
 
 async def main():
     """Main example function"""
-    print("🎯 LightRAG Rerank Integration Example")
+    print("🎯 LightRAG Rerank Integration Example with Alibaba Cloud Bailian Models")
     print("=" * 60)
 
     try:
@@ -222,6 +223,7 @@ async def main():
             "   ✓ If enable_rerank=True but no rerank model is configured, a warning is issued"
         )
         print("   ✓ Monitor API usage and costs when using rerank services")
+        print("   ✓ Using Alibaba Cloud Bailian models: qwen-plus, text-embedding-v2, gte-rerank-v2")
 
     except Exception as e:
         print(f"\n❌ Example failed: {e}")

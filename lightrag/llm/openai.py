@@ -703,7 +703,7 @@ async def nvidia_openai_complete(
 
 
 @wrap_embedding_func_with_attrs(
-    embedding_dim=1536, max_token_size=8192, model_name="text-embedding-3-small"
+    embedding_dim=1024, max_token_size=8192, model_name="text-embedding-v4"
 )
 @retry(
     stop=stop_after_attempt(3),
@@ -716,7 +716,7 @@ async def nvidia_openai_complete(
 )
 async def openai_embed(
     texts: list[str],
-    model: str = "text-embedding-3-small",
+    model: str = "text-embedding-v4",
     base_url: str | None = None,
     api_key: str | None = None,
     embedding_dim: int | None = None,
@@ -734,7 +734,7 @@ async def openai_embed(
 
     Args:
         texts: List of texts to embed.
-        model: The embedding model to use. For standard OpenAI (e.g., "text-embedding-3-small").
+        model: The embedding model to use. For standard OpenAI (e.g., "text-embedding-v4").
             For Azure, this can be the deployment name.
         base_url: Optional base URL for the API. For standard OpenAI, uses default OpenAI endpoint.
             For Azure, this should be the Azure OpenAI endpoint (e.g., https://your-resource.openai.azure.com/).
@@ -985,7 +985,7 @@ async def azure_openai_embed(
     deployment = (
         os.getenv("AZURE_EMBEDDING_DEPLOYMENT")
         or model
-        or os.getenv("EMBEDDING_MODEL", "text-embedding-3-small")
+        or os.getenv("EMBEDDING_MODEL", "text-embedding-v4")
     )
     base_url = (
         base_url

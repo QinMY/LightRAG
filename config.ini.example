@@ -10,7 +10,7 @@ max_connection_lifetime = 300.0
 liveness_check_timeout = 30.0
 keep_alive = true
 
-[mongodb]
+[mongodb]cd
 uri = mongodb+srv://name:password@your-cluster-address
 database = lightrag
 

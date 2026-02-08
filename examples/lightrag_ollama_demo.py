@@ -86,10 +86,10 @@ async def initialize_rag():
     rag = LightRAG(
         working_dir=WORKING_DIR,
         llm_model_func=ollama_model_complete,
-        llm_model_name=os.getenv("LLM_MODEL", "qwen2.5-coder:7b"),
+        llm_model_name=os.getenv("LLM_MODEL", "deepseek-r1-distill-qwen-1.5b"),
         summary_max_tokens=8192,
         llm_model_kwargs={
-            "host": os.getenv("LLM_BINDING_HOST", "http://localhost:11434"),
+            "host": os.getenv("LLM_BINDING_HOST", "http://localhost:1234"),
             "options": {"num_ctx": 8192},
             "timeout": int(os.getenv("TIMEOUT", "300")),
         },
@@ -102,8 +102,8 @@ async def initialize_rag():
             max_token_size=int(os.getenv("MAX_EMBED_TOKENS", "8192")),
             func=partial(
                 ollama_embed.func,  # Access the unwrapped function to avoid double EmbeddingFunc wrapping
-                embed_model=os.getenv("EMBEDDING_MODEL", "bge-m3:latest"),
-                host=os.getenv("EMBEDDING_BINDING_HOST", "http://localhost:11434"),
+                embed_model=os.getenv("EMBEDDING_MODEL", "text-embedding-qwen3-0.6b-text-embedding"),
+                host=os.getenv("EMBEDDING_BINDING_HOST", "http://localhost:1234"),
             ),
         ),
     )

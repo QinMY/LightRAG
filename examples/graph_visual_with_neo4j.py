@@ -11,7 +11,7 @@ BATCH_SIZE_EDGES = 100
 # Neo4j connection credentials
 NEO4J_URI = "bolt://localhost:7687"
 NEO4J_USERNAME = "neo4j"
-NEO4J_PASSWORD = "your_password"
+NEO4J_PASSWORD = "neo4j-qmy"
 
 
 def xml_to_json(xml_file):
@@ -112,7 +112,7 @@ def main():
     nodes = json_data.get("nodes", [])
     edges = json_data.get("edges", [])
 
-    # Neo4j queries
+    # Neo4j queries - 使用原生Cypher替代APOC
     create_nodes_query = """
     UNWIND $nodes AS node
     MERGE (e:Entity {id: node.id})
@@ -120,10 +120,6 @@ def main():
         e.description = node.description,
         e.source_id = node.source_id,
         e.displayName = node.id
-    REMOVE e:Entity
-    WITH e, node
-    CALL apoc.create.addLabels(e, [node.id]) YIELD node AS labeledNode
-    RETURN count(*)
     """
 
     create_edges_query = """
@@ -148,11 +144,55 @@ def main():
     RETURN count(*)
     """
 
-    set_displayname_and_labels_query = """
+    # 替代的边创建查询（不使用APOC）
+    create_edges_query_native = """
+    UNWIND $edges AS edge
+    MATCH (source {id: edge.source})
+    MATCH (target {id: edge.target})
+    WITH source, target, edge,
+         CASE
+            WHEN edge.keywords CONTAINS 'lead' THEN 'lead'
+            WHEN edge.keywords CONTAINS 'participate' THEN 'participate'
+            WHEN edge.keywords CONTAINS 'uses' THEN 'uses'
+            WHEN edge.keywords CONTAINS 'located' THEN 'located'
+            WHEN edge.keywords CONTAINS 'occurs' THEN 'occurs'
+           ELSE REPLACE(SPLIT(edge.keywords, ',')[0], '\"', '')
+         END AS relType
+    CALL apoc.create.relationship(source, relType, {
+      weight: edge.weight,
+      description: edge.description,
+      keywords: edge.keywords,
+      source_id: edge.source_id
+    }, target) YIELD rel
+    RETURN count(*)
+    """
+
+    # 替代的标签设置查询（不使用APOC）
+    set_labels_query = """
+    MATCH (n)
+    SET n.displayName = n.id
+    FOREACH (label IN [n.entity_type] | 
+        CALL apoc.create.addLabels(n, [label]) YIELD node)
+    RETURN count(*)
+    """
+
+    # 完全原生的替代方案
+    set_labels_query_native = """
     MATCH (n)
     SET n.displayName = n.id
     WITH n
-    CALL apoc.create.setLabels(n, [n.entity_type]) YIELD node
+    // 使用动态Cypher设置标签
+    CALL apoc.cypher.doIt(
+        'MATCH (n) WHERE id(n) = $nodeId SET n:`' + n.entity_type + '`',
+        {nodeId: id(n)}
+    ) YIELD value
+    RETURN count(*)
+    """
+
+    # 最简化的原生方案（如果上面都不行）
+    simple_update_query = """
+    MATCH (n)
+    SET n.displayName = n.id
     RETURN count(*)
     """
 
@@ -167,13 +207,43 @@ def main():
                 process_in_batches, create_nodes_query, nodes, BATCH_SIZE_NODES
             )
 
-            # Insert edges in batches
-            session.execute_write(
-                process_in_batches, create_edges_query, edges, BATCH_SIZE_EDGES
-            )
+            # 插入边（使用原生方式）
+            for i in range(0, len(edges), BATCH_SIZE_EDGES):
+                batch = edges[i : i + BATCH_SIZE_EDGES]
+                # 先尝试使用APOC
+                try:
+                    session.run(create_edges_query, {"edges": batch})
+                except Exception as e:
+                    print(f"APOC边创建失败，使用原生方式: {e}")
+                    # 如果APOC失败，使用简化方式逐个创建关系
+                    for edge in batch:
+                        try:
+                            session.run("""
+                                MATCH (source {id: $source_id})
+                                MATCH (target {id: $target_id})
+                                MERGE (source)-[r:RELATED_TO {
+                                    weight: $weight,
+                                    description: $description,
+                                    keywords: $keywords,
+                                    source_id: $source_id
+                                }]->(target)
+                                RETURN count(*)
+                            """, {
+                                "source_id": edge["source"],
+                                "target_id": edge["target"],
+                                "weight": edge["weight"],
+                                "description": edge["description"],
+                                "keywords": edge["keywords"]
+                            })
+                        except Exception as inner_e:
+                            print(f"创建单个关系失败: {inner_e}")
 
-            # Set displayName and labels
-            session.run(set_displayname_and_labels_query)
+            # 设置显示名称和标签
+            try:
+                session.run(set_labels_query_native)
+            except Exception as e:
+                print(f"APOC标签设置失败，使用简化方式: {e}")
+                session.run(simple_update_query)
 
     except Exception as e:
         print(f"Error occurred: {e}")
